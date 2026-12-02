@@ -1,0 +1,6 @@
+{
+  "name": "Meridian S/4 — Enterprise Procure-to-Pay ERP",
+  "description": "End-to-end Procure-to-Pay enterprise resource planning system integrating Enterprise Structure, Material Management, Procurement, Inventory, Invoice Verification, and Financial Accounting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
