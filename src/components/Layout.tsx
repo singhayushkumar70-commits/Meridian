@@ -10,7 +10,7 @@ import {
   BarChart3,
   Settings,
   Search,
-  LogOut,
+  RotateCcw,
   Menu,
   X,
   Terminal,
@@ -87,7 +87,7 @@ export function Layout({
   onNavigate: (module: ModuleId, subTab?: string) => void;
   children: React.ReactNode;
 }) {
-  const { user, logout } = useAuth();
+  const { user, returnToAdmin } = useAuth();
   const [cmdInput, setCmdInput] = useState('');
   const [cmdOpen, setCmdOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -339,19 +339,21 @@ export function Layout({
             )}
           </div>
 
-          {/* Sign Out / User Action */}
+          {/* User Role Indicator / Return to Admin (when testing non-admin role) */}
           <div className="flex items-center gap-3 shrink-0">
-            <span className="hidden md:inline text-xs text-slate-600 whitespace-nowrap">
+            <span className="text-xs text-slate-600 whitespace-nowrap">
               {user?.username} · <span className="font-mono font-medium text-slate-900">{user?.role}</span>
             </span>
-            <button
-              type="button"
-              onClick={logout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Log Off
-            </button>
+            {user?.role !== 'ADMIN' && (
+              <button
+                type="button"
+                onClick={() => returnToAdmin()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Return to Admin
+              </button>
+            )}
           </div>
         </header>
 

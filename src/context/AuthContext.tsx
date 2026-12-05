@@ -4,56 +4,40 @@ import type { AuthUser } from '../types/erp';
 
 interface AuthContextValue {
   user: AuthUser | null;
-  needsAdminClaim: boolean;
   loading: boolean;
-  login: (username: string, password: string) => Promise<void>;
-  claimAdmin: (params: { username: string; fullName: string; email: string; password: string }) => Promise<void>;
+  error: string | null;
+  returnToAdmin: () => Promise<void>;
   impersonateUser: (userId: number) => Promise<void>;
-  logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [needsAdminClaim, setNeedsAdminClaim] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const checkStatus = useCallback(async () => {
+  const initAdminSession = useCallback(async () => {
     setLoading(true);
+    setError(null);
     try {
-      const status = await apiFetch<{ needsAdminClaim: boolean }>('/api/auth/status');
-      setNeedsAdminClaim(status.needsAdminClaim);
-    } catch {
-      // ignore initial status fetch error
+      const res = await apiFetch<{ token: string; user: AuthUser }>('/api/auth/auto-admin', {
+        method: 'POST',
+      });
+      setAuthToken(res.token);
+      setUser(res.user);
+    } catch (err) {
+      setAuthToken(null);
+      setUser(null);
+      setError(err instanceof Error ? err.message : 'Unable to initialize ERP admin session');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    checkStatus();
-  }, [checkStatus]);
-
-  const login = async (username: string, password: string) => {
-    const res = await apiFetch<{ token: string; user: AuthUser }>('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ username, password }),
-    });
-    setAuthToken(res.token);
-    setUser(res.user);
-    setNeedsAdminClaim(false);
-  };
-
-  const claimAdmin = async (params: { username: string; fullName: string; email: string; password: string }) => {
-    const res = await apiFetch<{ token: string; user: AuthUser }>('/api/auth/claim-admin', {
-      method: 'POST',
-      body: JSON.stringify(params),
-    });
-    setAuthToken(res.token);
-    setUser(res.user);
-    setNeedsAdminClaim(false);
-  };
+    initAdminSession();
+  }, [initAdminSession]);
 
   const impersonateUser = async (userId: number) => {
     const res = await apiFetch<{ token: string; user: AuthUser }>(`/api/auth/impersonate/${userId}`, {
@@ -63,14 +47,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(res.user);
   };
 
-  const logout = () => {
-    setAuthToken(null);
-    setUser(null);
-    checkStatus();
+  const returnToAdmin = async () => {
+    await initAdminSession();
   };
 
   return (
-    <AuthContext.Provider value={{ user, needsAdminClaim, loading, login, claimAdmin, impersonateUser, logout }}>
+    <AuthContext.Provider value={{ user, loading, error, returnToAdmin, impersonateUser }}>
       {children}
     </AuthContext.Provider>
   );
