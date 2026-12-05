@@ -70,4 +70,10 @@ async function startServer() {
   });
 }
 
-startServer();
+// Vercel imports this Express app as a serverless function. Local development
+// still starts the standalone server.
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export default app;
