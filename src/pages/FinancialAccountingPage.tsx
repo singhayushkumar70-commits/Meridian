@@ -1,8 +1,29 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { CreditCard } from 'lucide-react';
+import { CreditCard, FileDown } from 'lucide-react';
 import { apiFetch, formatCurrency } from '../lib/api';
+import { downloadAccountingDocPdf, downloadPaymentPdf } from '../lib/pdfExport';
 import type { SupplierInvoice, Vendor } from '../types/erp';
 import { FeedbackBanner, StatusTag } from '../components/StatusTag';
+
+interface PaymentRecord {
+  id: number;
+  payment_doc_number: string;
+  company_code: string;
+  vendor_code: string;
+  vendor_name: string;
+  payment_date: string;
+  payment_method: string;
+  bank_account_code: string;
+  total_amount: number;
+  status: string;
+  acc_doc_number?: string;
+  allocations?: Array<{
+    invoice_doc_number: string;
+    vendor_invoice_ref?: string;
+    gross_amount?: number;
+    allocated_amount: number;
+  }>;
+}
 
 interface GlAccount {
   account_code: string;
@@ -77,6 +98,7 @@ export function FinancialAccountingPage({
   const [invoices, setInvoices] = useState<SupplierInvoice[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [grirRows, setGrirRows] = useState<GrIrRow[]>([]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
 
   // F-53 Payment Form
@@ -86,13 +108,14 @@ export function FinancialAccountingPage({
 
   const load = useCallback(async () => {
     try {
-      const [glRes, adRes, vlRes, invRes, vRes, grirRes] = await Promise.all([
+      const [glRes, adRes, vlRes, invRes, vRes, grirRes, payRes] = await Promise.all([
         apiFetch<{ accounts: GlAccount[]; determination: AccountDet[] }>('/api/finance/gl-accounts'),
         apiFetch<AccountingDoc[]>('/api/finance/accounting-docs'),
         apiFetch<{ summary: VendorSummary[] }>('/api/finance/vendor-ledger'),
         apiFetch<SupplierInvoice[]>('/api/invoices'),
         apiFetch<Vendor[]>('/api/enterprise/vendors'),
         apiFetch<GrIrRow[]>('/api/reports/grir-reconciliation'),
+        apiFetch<PaymentRecord[]>('/api/finance/payments'),
       ]);
       setGlAccounts(glRes.accounts);
       setAcctDet(glRes.determination);
@@ -101,6 +124,7 @@ export function FinancialAccountingPage({
       setInvoices(invRes);
       setVendors(vRes);
       setGrirRows(grirRes);
+      setPayments(payRes);
 
       const vendorWithOpen = vlRes.summary.find((s) => s.outstanding_payable > 0);
       if (vendorWithOpen && !payVendor) {
@@ -199,102 +223,140 @@ export function FinancialAccountingPage({
 
       {/* F-53 Vendor Payment Processing */}
       {tab === 'pay' && (
-        <form onSubmit={handlePostPayment} className="bg-white border border-slate-200 rounded-md p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-b border-slate-100 pb-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Vendor Account</label>
-              <select
-                value={payVendor}
-                onChange={(e) => {
-                  setPayVendor(e.target.value);
-                  setAllocMap({});
-                }}
-                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded"
-              >
-                {vendors.map((v) => (
-                  <option key={v.code} value={v.code}>
-                    {v.code} — {v.name} (Open: {formatCurrency(v.open_payable ?? 0)})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Payment Method</label>
-              <select
-                value={payMethod}
-                onChange={(e) => setPayMethod(e.target.value as typeof payMethod)}
-                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded"
-              >
-                <option value="ACH">ACH Electronic Transfer</option>
-                <option value="WIRE">Bank Wire Transfer</option>
-                <option value="CHECK">Corporate Check</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Bank Clearing GL Account</label>
-              <input disabled value="113100 — Bank Outgoing Clearing" className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded bg-slate-50 font-mono" />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <h3 className="text-xs font-semibold text-slate-800">Open Posted Invoices Eligible for Clearing</h3>
-            {openVendorInvoices.length === 0 ? (
-              <div className="p-6 text-center text-xs text-slate-500 border border-slate-200 rounded">
-                No open payable invoices for vendor <span className="font-mono font-semibold">{payVendor}</span>. (Blocked invoices must be released in MRBR first.)
+        <div className="space-y-4">
+          <form onSubmit={handlePostPayment} className="bg-white border border-slate-200 rounded-md p-5 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-b border-slate-100 pb-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Vendor Account</label>
+                <select
+                  value={payVendor}
+                  onChange={(e) => {
+                    setPayVendor(e.target.value);
+                    setAllocMap({});
+                  }}
+                  className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded"
+                >
+                  {vendors.map((v) => (
+                    <option key={v.code} value={v.code}>
+                      {v.code} — {v.name} (Open: {formatCurrency(v.open_payable ?? 0)})
+                    </option>
+                  ))}
+                </select>
               </div>
-            ) : (
-              <div className="border border-slate-200 rounded divide-y divide-slate-100">
-                {openVendorInvoices.map((inv) => {
-                  const openBal = Number((inv.gross_amount - inv.paid_amount).toFixed(2));
-                  return (
-                    <div key={inv.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-semibold text-slate-900">{inv.invoice_doc_number}</span>
-                          <span className="font-mono text-slate-500">Ref: {inv.vendor_invoice_ref}</span>
-                          <StatusTag status={inv.status} />
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Payment Method</label>
+                <select
+                  value={payMethod}
+                  onChange={(e) => setPayMethod(e.target.value as typeof payMethod)}
+                  className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded"
+                >
+                  <option value="ACH">ACH Electronic Transfer</option>
+                  <option value="WIRE">Bank Wire Transfer</option>
+                  <option value="CHECK">Corporate Check</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Bank Clearing GL Account</label>
+                <input disabled value="113100 — Bank Outgoing Clearing" className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded bg-slate-50 font-mono" />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <h3 className="text-xs font-semibold text-slate-800">Open Posted Invoices Eligible for Clearing</h3>
+              {openVendorInvoices.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-500 border border-slate-200 rounded">
+                  No open payable invoices for vendor <span className="font-mono font-semibold">{payVendor}</span>. (Blocked invoices must be released in MRBR first.)
+                </div>
+              ) : (
+                <div className="border border-slate-200 rounded divide-y divide-slate-100">
+                  {openVendorInvoices.map((inv) => {
+                    const openBal = Number((inv.gross_amount - inv.paid_amount).toFixed(2));
+                    return (
+                      <div key={inv.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-semibold text-slate-900">{inv.invoice_doc_number}</span>
+                            <span className="font-mono text-slate-500">Ref: {inv.vendor_invoice_ref}</span>
+                            <StatusTag status={inv.status} />
+                          </div>
+                          <div className="mt-1 text-slate-500 font-mono">
+                            Gross: {formatCurrency(inv.gross_amount)} · Paid: {formatCurrency(inv.paid_amount)} · Open Due: {formatCurrency(openBal)} · Due: {inv.due_date}
+                          </div>
                         </div>
-                        <div className="mt-1 text-slate-500 font-mono">
-                          Gross: {formatCurrency(inv.gross_amount)} · Paid: {formatCurrency(inv.paid_amount)} · Open Due: {formatCurrency(openBal)} · Due: {inv.due_date}
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setAllocMap({ ...allocMap, [inv.id]: String(openBal) })}
+                            className="px-2.5 py-1 text-xs border border-slate-300 rounded hover:bg-slate-50"
+                          >
+                            Pay Full
+                          </button>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            max={openBal}
+                            value={allocMap[inv.id] ?? ''}
+                            onChange={(e) => setAllocMap({ ...allocMap, [inv.id]: e.target.value })}
+                            placeholder="0.00"
+                            className="w-32 px-2.5 py-1.5 border border-slate-300 rounded font-mono text-right"
+                          />
                         </div>
                       </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="submit"
+                disabled={openVendorInvoices.length === 0}
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#0070F2] rounded hover:bg-[#005CC8] disabled:opacity-40"
+              >
+                <CreditCard className="w-4 h-4" />
+                Post Outgoing Payment (F-53)
+              </button>
+            </div>
+          </form>
+
+          {payments.length > 0 && (
+            <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-900">
+                Posted Vendor Payments &amp; Remittance Advice ({payments.length})
+              </div>
+              <div className="divide-y divide-slate-100">
+                {payments.map((p) => (
+                  <div key={p.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div>
                       <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setAllocMap({ ...allocMap, [inv.id]: String(openBal) })}
-                          className="px-2.5 py-1 text-xs border border-slate-300 rounded hover:bg-slate-50"
-                        >
-                          Pay Full
+                        <button type="button" onClick={() => onOpenDocFlow(p.payment_doc_number)} className="font-mono font-semibold text-[#0070F2] hover:underline">
+                          {p.payment_doc_number}
                         </button>
-                        <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          max={openBal}
-                          value={allocMap[inv.id] ?? ''}
-                          onChange={(e) => setAllocMap({ ...allocMap, [inv.id]: e.target.value })}
-                          placeholder="0.00"
-                          className="w-32 px-2.5 py-1.5 border border-slate-300 rounded font-mono text-right"
-                        />
+                        <StatusTag status={p.status} />
+                        <span className="font-medium text-slate-900">{p.vendor_name}</span>
+                      </div>
+                      <div className="mt-0.5 text-slate-500 font-mono">
+                        {p.payment_date} · {p.payment_method} · FI Doc: {p.acc_doc_number || '—'}
                       </div>
                     </div>
-                  );
-                })}
+                    <div className="flex items-center gap-3">
+                      <span className="font-mono font-semibold text-slate-900">{formatCurrency(p.total_amount)}</span>
+                      <button
+                        type="button"
+                        onClick={() => downloadPaymentPdf(p)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs border border-slate-300 text-slate-700 rounded hover:bg-slate-50"
+                      >
+                        <FileDown className="w-3 h-3" /> PDF
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
-            )}
-          </div>
-
-          <div className="flex justify-end pt-2">
-            <button
-              type="submit"
-              disabled={openVendorInvoices.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#0070F2] rounded hover:bg-[#005CC8] disabled:opacity-40"
-            >
-              <CreditCard className="w-4 h-4" />
-              Post Outgoing Payment (F-53)
-            </button>
-          </div>
-        </form>
+            </div>
+          )}
+        </div>
       )}
 
       {/* FBL1N Vendor Ledger */}
@@ -342,9 +404,18 @@ export function FinancialAccountingPage({
                   <span className="font-mono px-1.5 py-0.5 bg-slate-200/70 rounded text-slate-800">{ad.doc_type}</span>
                   <span className="text-slate-700">{ad.header_text}</span>
                 </div>
-                <span className="font-mono text-slate-500">
-                  {ad.posting_date} · Ref: {ad.reference_doc_number}
-                </span>
+                <div className="flex items-center gap-2.5">
+                  <span className="font-mono text-slate-500">
+                    {ad.posting_date} · Ref: {ad.reference_doc_number}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => downloadAccountingDocPdf(ad)}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-white border border-slate-300 text-slate-700 rounded hover:bg-slate-50"
+                  >
+                    <FileDown className="w-3 h-3" /> PDF
+                  </button>
+                </div>
               </div>
               <table className="w-full text-xs border-collapse">
                 <tbody className="divide-y divide-slate-100">

@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { PackageCheck, RotateCcw, Plus, ClipboardCheck } from 'lucide-react';
+import { PackageCheck, RotateCcw, Plus, ClipboardCheck, FileDown } from 'lucide-react';
 import { apiFetch, formatCurrency, formatNumber } from '../lib/api';
+import { downloadMaterialDocPdf, downloadPhysicalInvPdf } from '../lib/pdfExport';
 import type { PurchaseOrder, Material, Plant, StorageLocation } from '../types/erp';
 import { DataTable, type ColumnDef } from '../components/DataTable';
 import { FeedbackBanner, StatusTag } from '../components/StatusTag';
@@ -269,18 +270,29 @@ export function InventoryManagementPage({
     },
     {
       key: 'actions',
-      label: 'Reversal',
+      label: 'Actions',
       sortable: false,
-      render: (r) =>
-        r.movement_type === '101' && r.is_reversed === 0 ? (
+      render: (r) => (
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => handleReverseMatDoc(r)}
-            className="inline-flex items-center gap-1 px-2 py-1 text-xs border border-red-300 text-red-700 rounded hover:bg-red-50"
+            onClick={() => downloadMaterialDocPdf(r)}
+            title={`Download ${r.mat_doc_number} PDF`}
+            className="inline-flex items-center gap-1 px-2 py-1 text-xs border border-slate-300 text-slate-700 rounded hover:bg-slate-50"
           >
-            <RotateCcw className="w-3 h-3" /> Reverse (MBST)
+            <FileDown className="w-3 h-3" /> PDF
           </button>
-        ) : null,
+          {r.movement_type === '101' && r.is_reversed === 0 && (
+            <button
+              type="button"
+              onClick={() => handleReverseMatDoc(r)}
+              className="inline-flex items-center gap-1 px-2 py-1 text-xs border border-red-300 text-red-700 rounded hover:bg-red-50"
+            >
+              <RotateCcw className="w-3 h-3" /> Reverse (MBST)
+            </button>
+          )}
+        </div>
+      ),
     },
   ];
 
@@ -512,6 +524,53 @@ export function InventoryManagementPage({
         </form>
       )}
 
+      {tab === 'migo' && matDocs.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+          <div className="px-4 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+            <h3 className="text-xs font-semibold text-slate-900">
+              Recent Goods Receipts &amp; Material Documents
+            </h3>
+            <button
+              type="button"
+              onClick={() => onChangeSubTab('docs')}
+              className="text-xs font-medium text-[#0070F2] hover:underline"
+            >
+              View All ({matDocs.length})
+            </button>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {matDocs.slice(0, 6).map((md) => (
+              <div key={md.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onOpenDocFlow(md.mat_doc_number)}
+                    className="font-mono font-semibold text-[#0070F2] hover:underline"
+                  >
+                    {md.mat_doc_number}
+                  </button>
+                  <span className="font-mono text-slate-600">Mvt {md.movement_type}</span>
+                  <StatusTag status={md.is_reversed === 1 ? 'REVERSED' : 'POSTED'} />
+                  <span className="text-slate-600">
+                    {md.items.map((it) => `${it.material_code} (${formatNumber(it.quantity)} ${it.uom})`).join(', ')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-slate-500">{md.posting_date}</span>
+                  <button
+                    type="button"
+                    onClick={() => downloadMaterialDocPdf(md)}
+                    className="inline-flex items-center gap-1 px-2 py-1 text-xs border border-slate-300 text-slate-700 rounded hover:bg-slate-50"
+                  >
+                    <FileDown className="w-3 h-3" /> PDF
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Material Documents Tab */}
       {tab === 'docs' && (
         <DataTable
@@ -597,6 +656,13 @@ export function InventoryManagementPage({
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => downloadPhysicalInvPdf(pi)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs border border-slate-300 text-slate-700 rounded hover:bg-slate-50"
+                      >
+                        <FileDown className="w-3 h-3" /> PDF
+                      </button>
                       {pi.status !== 'POSTED' && (
                         <button
                           type="button"

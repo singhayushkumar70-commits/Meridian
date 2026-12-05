@@ -1,6 +1,12 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Plus, Check, XCircle, ArrowRightCircle, Award } from 'lucide-react';
+import { Plus, Check, XCircle, ArrowRightCircle, Award, FileDown } from 'lucide-react';
 import { apiFetch, formatCurrency, formatNumber } from '../lib/api';
+import {
+  downloadPurchaseReqPdf,
+  downloadPurchaseOrderPdf,
+  downloadRfqPdf,
+  downloadOutlineAgreementPdf,
+} from '../lib/pdfExport';
 import type {
   PurchaseRequisition,
   PurchaseOrder,
@@ -390,6 +396,14 @@ export function ProcurementPage({
               <ArrowRightCircle className="w-3 h-3" /> Auto-PO (ME59N)
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => downloadPurchaseReqPdf(r)}
+            title={`Download ${r.pr_number} PDF`}
+            className="inline-flex items-center gap-1 px-2 py-1 text-xs border border-slate-300 text-slate-700 rounded hover:bg-slate-50"
+          >
+            <FileDown className="w-3 h-3" /> PDF
+          </button>
         </div>
       ),
     },
@@ -441,6 +455,14 @@ export function ProcurementPage({
               Cancel
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => downloadPurchaseOrderPdf(r)}
+            title={`Download ${r.po_number} PDF`}
+            className="inline-flex items-center gap-1 px-2 py-1 text-xs border border-slate-300 text-slate-700 rounded hover:bg-slate-50"
+          >
+            <FileDown className="w-3 h-3" /> PDF
+          </button>
         </div>
       ),
     },
@@ -586,7 +608,16 @@ export function ProcurementPage({
                       {rfq.items.map((i) => `${i.material_code} (${i.quantity} ${i.uom})`).join(', ')}
                     </span>
                   </div>
-                  <span className="text-xs text-slate-500 font-mono">Deadline: {rfq.deadline_date}</span>
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xs text-slate-500 font-mono">Deadline: {rfq.deadline_date}</span>
+                    <button
+                      type="button"
+                      onClick={() => downloadRfqPdf(rfq)}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-white border border-slate-300 text-slate-700 rounded hover:bg-slate-50"
+                    >
+                      <FileDown className="w-3 h-3" /> PDF
+                    </button>
+                  </div>
                 </div>
 
                 <div className="divide-y divide-slate-100">
@@ -749,9 +780,18 @@ export function ProcurementPage({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {agreements.map((oa) => (
               <div key={oa.id} className="bg-white border border-slate-200 rounded-md p-4 space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-sm font-semibold text-slate-900">{oa.agreement_number}</span>
-                  <StatusTag status={oa.status} />
+                  <div className="flex items-center gap-2">
+                    <StatusTag status={oa.status} />
+                    <button
+                      type="button"
+                      onClick={() => downloadOutlineAgreementPdf(oa)}
+                      className="inline-flex items-center gap-1 px-2 py-1 text-xs border border-slate-300 text-slate-700 rounded hover:bg-slate-50"
+                    >
+                      <FileDown className="w-3 h-3" /> PDF
+                    </button>
+                  </div>
                 </div>
                 <div className="text-xs text-slate-600">
                   {oa.agreement_type.replace('_', ' ')} · {oa.vendor_name} ({oa.vendor_code})

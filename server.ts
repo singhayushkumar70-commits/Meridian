@@ -11,6 +11,7 @@ import inventoryRoutes from './server/routes/inventory.ts';
 import invoiceRoutes from './server/routes/invoices.ts';
 import financeRoutes from './server/routes/finance.ts';
 import reportRoutes from './server/routes/reports.ts';
+import aiRoutes from './server/routes/ai.ts';
 
 initializeDatabase();
 
@@ -26,6 +27,7 @@ app.use('/api/inventory', inventoryRoutes);
 app.use('/api/invoices', invoiceRoutes);
 app.use('/api/finance', financeRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/ai', aiRoutes);
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });

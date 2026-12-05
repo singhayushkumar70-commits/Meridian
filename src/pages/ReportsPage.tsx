@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Download } from 'lucide-react';
+import { Download, FileDown } from 'lucide-react';
 import { apiFetch, formatCurrency, formatNumber, downloadCsv } from '../lib/api';
+import { downloadReportPdf, downloadPaymentPdf } from '../lib/pdfExport';
 import { DataTable, type ColumnDef } from '../components/DataTable';
 import { FeedbackBanner, StatusTag } from '../components/StatusTag';
 
@@ -147,6 +148,31 @@ export function ReportsPage({
           { key: 'acc_doc_number', label: 'FI Doc', render: (r) => <span className="font-mono">{String(r.acc_doc_number || '—')}</span> },
           { key: 'total_amount', label: 'Amount', align: 'right', render: (r) => <span className="font-mono font-semibold">{formatCurrency(Number(r.total_amount))}</span> },
           { key: 'status', label: 'Status', render: (r) => <StatusTag status={String(r.status)} /> },
+          {
+            key: 'pdf',
+            label: 'PDF',
+            sortable: false,
+            render: (r) => (
+              <button
+                type="button"
+                onClick={() =>
+                  downloadPaymentPdf({
+                    payment_doc_number: String(r.payment_doc_number),
+                    vendor_code: r.vendor_code ? String(r.vendor_code) : undefined,
+                    vendor_name: String(r.vendor_name),
+                    payment_date: String(r.payment_date),
+                    payment_method: String(r.payment_method),
+                    total_amount: Number(r.total_amount),
+                    status: String(r.status),
+                    acc_doc_number: r.acc_doc_number ? String(r.acc_doc_number) : undefined,
+                  })
+                }
+                className="inline-flex items-center gap-1 px-2 py-1 text-xs border border-slate-300 text-slate-700 rounded hover:bg-slate-50"
+              >
+                <FileDown className="w-3 h-3" /> PDF
+              </button>
+            ),
+          },
         ];
     }
   };
@@ -160,15 +186,32 @@ export function ReportsPage({
             Real-time operational &amp; financial reporting with CSV export
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => downloadCsv(`meridian_${activeReport}_report.csv`, rows)}
-          disabled={rows.length === 0}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded hover:bg-slate-50 disabled:opacity-40"
-        >
-          <Download className="w-3.5 h-3.5" />
-          Export CSV
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const cols = getColumns().filter((c) => c.key !== 'pdf');
+              const headers = cols.map((c) => c.label);
+              const tableRows = rows.map((r) => cols.map((c) => String(r[c.key] ?? '')));
+              const tabTitle = REPORT_TABS.find((t) => t.id === activeReport)?.label || activeReport;
+              downloadReportPdf(tabTitle, `meridian_${activeReport}_report`, headers, tableRows);
+            }}
+            disabled={rows.length === 0}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded hover:bg-slate-50 disabled:opacity-40"
+          >
+            <FileDown className="w-3.5 h-3.5" />
+            Export PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadCsv(`meridian_${activeReport}_report.csv`, rows)}
+            disabled={rows.length === 0}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded hover:bg-slate-50 disabled:opacity-40"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-md">

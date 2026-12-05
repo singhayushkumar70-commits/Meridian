@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { FileCheck2, Unlock, RotateCcw, Lock } from 'lucide-react';
+import { FileCheck2, Unlock, RotateCcw, Lock, FileDown } from 'lucide-react';
 import { apiFetch, formatCurrency } from '../lib/api';
+import { downloadInvoicePdf } from '../lib/pdfExport';
 import type { SupplierInvoice, PurchaseOrder, Vendor } from '../types/erp';
 import { DataTable, type ColumnDef } from '../components/DataTable';
 import { FeedbackBanner, StatusTag } from '../components/StatusTag';
@@ -225,6 +226,14 @@ export function InvoiceManagementPage({
               <RotateCcw className="w-3 h-3" /> Reverse
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => downloadInvoicePdf(r)}
+            title={`Download ${r.invoice_doc_number} PDF`}
+            className="inline-flex items-center gap-1 px-2 py-1 text-xs border border-slate-300 text-slate-700 rounded hover:bg-slate-50"
+          >
+            <FileDown className="w-3 h-3" /> PDF
+          </button>
         </div>
       ),
     },

@@ -25,7 +25,7 @@ export const TCODE_REGISTRY: TCodeEntry[] = [
   { tcode: 'OX08', title: 'Purchasing Organization', module: 'enterprise', subTab: 'org', description: 'Define purchasing organizations' },
   { tcode: 'OX17', title: 'Org Unit Assignments', module: 'enterprise', subTab: 'org', description: 'Assign purchasing orgs to plants' },
   { tcode: 'OME4', title: 'Purchasing Groups', module: 'enterprise', subTab: 'org', description: 'Maintain buyer purchasing groups' },
-  { tcode: 'XK01', title: 'Vendor Master Maintenance', module: 'enterprise', subTab: 'vendors', description: 'Create, edit, and block supplier master records' },
+  { tcode: 'XK01', title: 'Vendor Management & Master', module: 'enterprise', subTab: 'vendors', description: 'Create, edit, and block supplier master records' },
 
   { tcode: 'MM01', title: 'Create Material Master', module: 'materials', subTab: 'master', description: 'Create raw, semi-finished, trading, or finished materials' },
   { tcode: 'MM03', title: 'Display Material Master', module: 'materials', subTab: 'master', description: 'View and edit material valuation and purchasing views' },
